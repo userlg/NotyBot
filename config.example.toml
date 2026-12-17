@@ -9,6 +9,11 @@ poll_seconds = 30
 # Relativa a esta carpeta. Se rota sola al pasar de 1 MB.
 log_file = "notybot.log"
 
+[screen]
+# Comando /screen: el bot responde con una captura de cada ventana del
+# Explorador abierta en una carpeta vigilada. Solo obedece a chat_id.
+enabled = true
+
 [schedule]
 # Venezuela: UTC-4 fijo, sin horario de verano.
 timezone_offset = "-04:00"

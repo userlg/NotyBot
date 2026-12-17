@@ -1,6 +1,8 @@
 //! NotyBot: vigila varias carpetas y avisa por Telegram de los archivos
 //! nuevos, solo dentro de un horario configurable.
 
+mod screen;
+
 use chrono::{DateTime, Datelike, FixedOffset, NaiveTime, Utc, Weekday};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,8 +23,23 @@ struct Config {
     telegram: TelegramCfg,
     #[serde(default)]
     general: General,
+    #[serde(default)]
+    screen: ScreenCfg,
     schedule: ScheduleCfg,
     watch: Vec<WatchCfg>,
+}
+
+/// Comando /screen del bot.
+#[derive(Deserialize)]
+struct ScreenCfg {
+    #[serde(default = "yes")]
+    enabled: bool,
+}
+
+impl Default for ScreenCfg {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 #[derive(Deserialize)]
@@ -331,6 +348,7 @@ fn acquire_lock(path: &Path) -> Result<fs::File, String> {
     fs::OpenOptions::new()
         .write(true)
         .create(true)
+        .truncate(false)
         .share_mode(0)
         .open(path)
         .map_err(|_| "ya hay otra instancia de NotyBot en ejecución".to_string())
@@ -341,6 +359,7 @@ fn acquire_lock(path: &Path) -> Result<fs::File, String> {
     fs::OpenOptions::new()
         .write(true)
         .create(true)
+        .truncate(false)
         .open(path)
         .map_err(|e| e.to_string())
 }
@@ -362,14 +381,12 @@ fn run() -> Result<(), String> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| PathBuf::from("."));
 
-    let log_cfg = Path::new("notybot.log");
-    let _ = LOG_FILE.set(dir.join(log_cfg)); // provisional, por si falla la config
-
     let cfg: Config = toml::from_str(
         &fs::read_to_string(&cfg_path)
             .map_err(|e| format!("no se pudo leer {}: {e}", cfg_path.display()))?,
     )
     .map_err(|e| format!("config inválida: {e}"))?;
+    let _ = LOG_FILE.set(dir.join(&cfg.general.log_file));
 
     let token = env::var("TELEGRAM_TOKEN")
         .ok()
@@ -396,6 +413,12 @@ fn run() -> Result<(), String> {
     let state_path = dir.join("state.json");
     let mut state = load_state(&state_path);
     let poll = Duration::from_secs(cfg.general.poll_seconds.max(1));
+
+    if cfg.screen.enabled {
+        let roots: Vec<String> = watchers.iter().map(|w| w.key.clone()).collect();
+        let (api, token) = (api.to_string(), token.clone());
+        thread::spawn(move || screen::run(api, token, chat_id, roots));
+    }
 
     log(&format!("iniciado, vigilando {} carpeta(s)", watchers.len()));
     for w in &watchers {
@@ -487,6 +510,8 @@ fn run() -> Result<(), String> {
 
 fn main() {
     if let Err(e) = run() {
+        // Si falló antes de leer la config, el log va al directorio actual.
+        let _ = LOG_FILE.set(PathBuf::from("notybot.log"));
         log(&format!("error: {e}"));
         eprintln!("error: {e}");
         std::process::exit(1);
