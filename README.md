@@ -53,7 +53,11 @@ cd D:\Projects\RUST\NotyBot
 cargo build --release
 ```
 
-Resultado: `target\release\notybot.exe`. **El token no interviene al compilar y no
+Resultado: `target\release\notybot.exe`, con el ícono del logo incrustado
+(`assets\notybot.ico`, vía `build.rs`). Para incrustarlo hace falta el Windows SDK
+(`rc.exe`), que ya trae Visual Studio Build Tools. Si Explorer sigue mostrando el
+ícono genérico, es la caché de íconos: copia el exe a otra carpeta o reinicia
+Explorer. **El token no interviene al compilar y no
 queda dentro del exe.** Se lee al arrancar desde la configuración (ver abajo), así
 el mismo exe sirve para cualquier bot y no se filtra si alguien copia el archivo.
 
