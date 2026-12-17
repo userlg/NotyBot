@@ -1,0 +1,36 @@
+[telegram]
+# Mejor: dejar vacío y definir la variable de entorno TELEGRAM_TOKEN.
+token = ""
+chat_id = 0
+
+[general]
+# Segundos entre revisiones. En red, 30 o más para no recargar el servidor.
+poll_seconds = 30
+# Relativa a esta carpeta. Se rota sola al pasar de 1 MB.
+log_file = "notybot.log"
+
+[schedule]
+# Venezuela: UTC-4 fijo, sin horario de verano.
+timezone_offset = "-04:00"
+start = "09:00"
+end = "18:00"
+days = ["mon", "tue", "wed", "thu", "fri"]
+# El script vigila siempre. Esto solo decide qué pasa con lo que llega fuera
+# de horario: true = se avisa al abrir la ventana; false = se ignora.
+queue_outside_hours = true
+
+# Una sección [[watch]] por ubicación. Usar ruta UNC en carpetas de red, no
+# letras de unidad (no existen para tareas programadas).
+[[watch]]
+folder = '\\SERVIDOR\compartida\Entrada'
+recursive = true
+# Carpetas a ignorar dentro de esta ubicación (no distingue mayúsculas):
+#   "Temp"            -> cualquier carpeta llamada Temp
+#   "Archivo\Viejo"   -> solo esa ruta, relativa a folder
+#   ruta completa     -> también vale
+exclude = ["Temp", "Backup", 'Archivo\Viejo']
+
+[[watch]]
+folder = '\\SERVIDOR\compartida\Reportes'
+recursive = true
+exclude = []
