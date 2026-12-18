@@ -46,7 +46,7 @@ envían juntas en un mensaje, un bloque por carpeta o archivo.
 
 | Comando | Respuesta |
 |---|---|
-| `/screen` | Una captura por cada ventana del Explorador abierta en una carpeta vigilada (o dentro de ella), con la ruta como pie. Máximo 6. |
+| `/screen` | Una captura por cada ventana del Explorador abierta en una carpeta vigilada (o dentro de ella), con la ruta como pie. Máximo 6. Si una carpeta vigilada no tiene ventana abierta, la abre unos segundos, la captura y la cierra (necesita sesión de usuario abierta y desbloqueada). |
 
 Solo se obedece al `chat_id` configurado. Los mensajes de cualquier otro chat se
 ignoran (queda una línea en el log).

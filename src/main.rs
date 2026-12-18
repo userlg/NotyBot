@@ -619,7 +619,7 @@ fn run() -> Result<(), String> {
     let poll = Duration::from_secs(cfg.general.poll_seconds.max(1));
 
     if cfg.screen.enabled {
-        let roots: Vec<String> = watchers.iter().map(|w| w.key.clone()).collect();
+        let roots: Vec<String> = watchers.iter().map(|w| w.root.to_string_lossy().into_owned()).collect();
         let (api, token) = (api.to_string(), token.clone());
         // Supervisor: si el hilo de /screen se cae por un panic, se relanza.
         thread::spawn(move || loop {

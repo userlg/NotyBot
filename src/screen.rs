@@ -1,5 +1,6 @@
-//! Comando `/screen`: captura las ventanas del Explorador de archivos que
-//! están abiertas en las carpetas vigiladas y las envía por Telegram.
+//! Comando `/screen`: captura las ventanas del Explorador de archivos de las
+//! carpetas vigiladas y las envía por Telegram. Si una carpeta no tiene
+//! ventana abierta, la abre un momento, la captura y la cierra.
 //!
 //! Solo responde al `chat_id` configurado; cualquier otro chat se ignora.
 //! Corre en su propio hilo con long polling (`getUpdates`), así responde en
@@ -8,6 +9,7 @@
 use crate::{log, norm, send_telegram};
 use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::collections::HashSet;
 use std::process::Command;
 use std::time::Duration;
 use std::{thread, time::Instant};
@@ -110,14 +112,7 @@ fn explorer_windows() -> Vec<(u32, String)> {
         $ErrorActionPreference='SilentlyContinue'; \
         (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { \
         $p = $_.Document.Folder.Self.Path; if ($p) { \"$($_.HWND)|$p\" } }";
-    let mut cmd = Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let Ok(out) = cmd.output() else { return Vec::new() };
+    let Ok(out) = hidden_powershell(script).output() else { return Vec::new() };
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| {
@@ -127,28 +122,97 @@ fn explorer_windows() -> Vec<(u32, String)> {
         .collect()
 }
 
+/// ¿La ruta es la carpeta vigilada `root` o está dentro de ella?
+fn inside(path: &str, root: &str) -> bool {
+    let (p, r) = (norm(path), norm(root));
+    !r.is_empty() && (p == r || p.starts_with(&format!("{r}\\")))
+}
+
 /// ¿La ruta es una carpeta vigilada o está dentro de una?
 fn inside_roots(path: &str, roots: &[String]) -> bool {
-    let p = norm(path);
-    roots.iter().any(|r| p == *r || p.starts_with(&format!("{r}\\")))
+    roots.iter().any(|r| inside(path, r))
+}
+
+fn hidden_powershell(script: &str) -> Command {
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
+/// Abre `root` en el Explorador y espera a que aparezca su ventana nueva.
+fn open_in_explorer(root: &str, before: &HashSet<u32>) -> Option<u32> {
+    Command::new("explorer.exe").arg(root).spawn().ok()?;
+    for _ in 0..12 {
+        thread::sleep(Duration::from_secs(1));
+        let found = explorer_windows()
+            .into_iter()
+            .find(|(h, p)| !before.contains(h) && norm(p) == norm(root));
+        if let Some((h, _)) = found {
+            return Some(h);
+        }
+    }
+    None
+}
+
+/// Cierra solo las ventanas que abrió este mismo comando.
+fn close_windows(hwnds: &[u32]) {
+    if hwnds.is_empty() {
+        return;
+    }
+    let list = hwnds.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let script = format!(
+        "$ids=@({list}); (New-Object -ComObject Shell.Application).Windows() | \
+         Where-Object {{ $ids -contains [int]$_.HWND }} | ForEach-Object {{ $_.Quit() }}"
+    );
+    let _ = hidden_powershell(&script).output();
 }
 
 // ---------- captura y envío ----------
 
 fn handle_screen(api: &str, token: &str, chat_id: i64, roots: &[String]) {
-    let targets: Vec<(u32, String)> = explorer_windows()
+    let all = explorer_windows();
+    let before: HashSet<u32> = all.iter().map(|(h, _)| *h).collect();
+    let mut targets: Vec<(u32, String)> = all
         .into_iter()
         .filter(|(_, p)| inside_roots(p, roots))
         .take(MAX_WINDOWS)
         .collect();
+
+    // Carpetas vigiladas sin ventana abierta: se abren solo para la captura.
+    let mut opened: Vec<u32> = Vec::new();
+    for root in roots {
+        if targets.iter().any(|(_, p)| inside(p, root)) {
+            continue;
+        }
+        match open_in_explorer(root, &before) {
+            Some(h) => {
+                opened.push(h);
+                targets.push((h, root.clone()));
+            }
+            None => log(&format!("/screen: no se pudo abrir {root}")),
+        }
+    }
+    if !opened.is_empty() {
+        thread::sleep(Duration::from_secs(2)); // que termine de pintar la lista
+    }
+    capture_and_send(api, token, chat_id, &targets);
+    close_windows(&opened);
+}
+
+fn capture_and_send(api: &str, token: &str, chat_id: i64, targets: &[(u32, String)]) {
     if targets.is_empty() {
         let _ = send_telegram(
             api,
             token,
             chat_id,
-            "No hay ventanas del Explorador abiertas en las carpetas vigiladas.",
+            "No se pudo abrir ninguna carpeta vigilada en el Explorador (¿PC bloqueada o sin sesión?).",
         );
-        log("/screen: sin ventanas abiertas en las carpetas vigiladas");
+        log("/screen: no se pudo abrir ninguna carpeta vigilada");
         return;
     }
 
@@ -162,7 +226,7 @@ fn handle_screen(api: &str, token: &str, chat_id: i64, roots: &[String]) {
     };
 
     let (mut sent, mut failed) = (0, Vec::new());
-    for (hwnd, path) in &targets {
+    for (hwnd, path) in targets {
         let png = windows
             .iter()
             .find(|w| w.id().ok() == Some(*hwnd))
@@ -264,7 +328,7 @@ mod tests {
 
     #[test]
     fn only_watched_folders_and_their_children_match() {
-        let roots = vec!["c:\\w\\sim test".to_string(), "server\\share\\entrada".to_string()];
+        let roots = vec!["C:\\W\\Sim Test".to_string(), "\\\\SERVER\\Share\\Entrada".to_string()];
         for p in [
             "C:\\W\\Sim Test",
             "C:\\W\\Sim Test\\Casos",
