@@ -247,3 +247,34 @@ fn send_media(
         .map(|_| ())
         .map_err(|e| e.to_string().replace(token, "***"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_the_screen_command() {
+        for ok in ["/screen", "/SCREEN", "/screen@NotyBot_bot", "/screen ahora", "  /screen"] {
+            assert!(is_screen_command(ok), "{ok}");
+        }
+        for no in ["", "screen", "/screens", "/scree", "hola /screen", "/ayuda"] {
+            assert!(!is_screen_command(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn only_watched_folders_and_their_children_match() {
+        let roots = vec!["c:\\w\\sim test".to_string(), "server\\share\\entrada".to_string()];
+        for p in [
+            "C:\\W\\Sim Test",
+            "C:\\W\\Sim Test\\Casos",
+            "c:/w/sim test/x",
+            "\\\\SERVER\\Share\\Entrada\\2026",
+        ] {
+            assert!(inside_roots(p, &roots), "{p}");
+        }
+        for p in ["C:\\W\\Sim Test2", "C:\\W", "C:\\Otra", "\\\\SERVER\\Share", ""] {
+            assert!(!inside_roots(p, &roots), "{p}");
+        }
+    }
+}

@@ -14,9 +14,13 @@ Es un único `notybot.exe` (Rust, sin instalar nada en la PC de producción).
 ## Qué hace
 
 - Vigila varias ubicaciones a la vez, con carpetas excluidas por ubicación.
-- Avisa solo de archivos **nuevos**. Lo que ya existía al registrar una ubicación
-  se toma como base y no se avisa. Un archivo se confirma cuando su tamaño deja de
-  cambiar, para no avisar a mitad de una copia.
+- Avisa solo de lo **nuevo**. Lo que ya existía al registrar una ubicación se toma
+  como base y no se avisa.
+- Una **carpeta nueva** es una sola novedad: el aviso muestra su nombre, su peso
+  total y cuántos archivos tiene dentro, sin listarlos. Un archivo suelto (o uno
+  agregado a una carpeta que ya existía) se avisa con su nombre y peso.
+- Antes de avisar espera a que el tamaño deje de cambiar entre dos revisiones, para
+  no avisar a mitad de una copia.
 - Horario por zona horaria fija (por defecto Venezuela, UTC-4, lunes a viernes de
   9:00 a 18:00). El script vigila siempre. Lo que llega fuera de horario queda en
   cola y se avisa al abrir la ventana (`queue_outside_hours = true`) o se ignora
@@ -24,6 +28,19 @@ Es un único `notybot.exe` (Rust, sin instalar nada en la PC de producción).
 - Funciona con carpetas de red: si la red cae, espera y reintenta sin avisos falsos.
 - Una sola instancia a la vez, registro en `notybot.log` (se rota solo a 1 MB).
 - Ignora archivos temporales (`~$`, `.tmp`, `.part`, `.crdownload`, `Thumbs.db`...).
+
+## Cómo se ve el aviso
+
+```
+🔔 Novedad en tus carpetas
+
+📁 Casos Reales
+📦 105,3 MB  ·  📄 27 archivos
+📍 Sim Test  ·  🕘 18/12 09:00
+```
+
+Con varias novedades acumuladas (por ejemplo lo que llegó antes de las 9:00) se
+envían juntas en un mensaje, un bloque por carpeta o archivo.
 
 ## Comandos del bot
 
@@ -122,6 +139,15 @@ exclude = ["Temp", "Backup", 'Archivo\Viejo']
   En red, 30 o más.
 
 ## Probar
+
+Tests automáticos (horario, exclusiones, detección de carpetas y archivos, formato
+del mensaje, comando `/screen`):
+
+```powershell
+cargo test
+```
+
+Prueba manual:
 
 ```powershell
 .\notybot.exe --test        # envía "NotyBot conectado" por Telegram y termina
