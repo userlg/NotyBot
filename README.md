@@ -125,13 +125,17 @@ queue_outside_hours = true
 [[watch]]
 folder = '\\SERVIDOR\compartida\Entrada'   # UNC, no letra de unidad
 recursive = true
+files = true                                 # false = solo avisa de carpetas nuevas
 exclude = ["Temp", "Backup", 'Archivo\Viejo']
 ```
 
 - **Rutas de red:** usa `\\servidor\recurso`, no `Z:\`. Las unidades mapeadas no
   existen para las tareas programadas. La cuenta con la que corre la tarea debe
   tener acceso (o guarda credenciales con `cmdkey /add:SERVIDOR /user:... /pass:...`).
-- **Exclusiones** (no distinguen mayúsculas): un nombre (`"Temp"`, en cualquier
+- **Solo carpetas:** con `files = false` los archivos sueltos no avisan. Con
+  `recursive = false` además solo cuentan las carpetas que aparecen directamente
+  en la ubicación vigilada.
+- **Exclusiones** (carpetas o archivos; no distinguen mayúsculas): un nombre (`"Temp"`, en cualquier
   nivel), una ruta relativa a `folder` (`'Archivo\Viejo'`) o una ruta completa.
 - **Varias ubicaciones:** una sección `[[watch]]` por cada una. Al agregar una nueva,
   su contenido actual se toma como base y no se avisa.

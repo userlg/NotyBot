@@ -75,6 +75,9 @@ struct WatchCfg {
     /// ("Archivo\\Viejo") o ruta completa.
     #[serde(default)]
     exclude: Vec<String>,
+    /// false = avisar solo de carpetas nuevas; los archivos sueltos se ignoran.
+    #[serde(default = "yes")]
+    files: bool,
 }
 
 #[derive(Deserialize)]
@@ -152,6 +155,7 @@ struct Watcher {
     root: PathBuf,
     key: String,
     recursive: bool,
+    notify_files: bool,
     exclude: Vec<String>,
     /// Archivos vistos una vez; se confirman si su tamaño no cambia.
     candidates: BTreeMap<String, u64>,
@@ -164,6 +168,7 @@ impl Watcher {
             root: PathBuf::from(&c.folder),
             key: norm(&c.folder),
             recursive: c.recursive,
+            notify_files: c.files,
             exclude: c.exclude.iter().map(|e| norm(e)).filter(|e| !e.is_empty()).collect(),
             candidates: BTreeMap::new(),
             unreachable: false,
@@ -194,7 +199,7 @@ impl Watcher {
                     out.dirs.insert(path.to_string_lossy().into_owned());
                     self.scan(&path, out);
                 }
-            } else if !is_temp(&entry.file_name().to_string_lossy()) {
+            } else if !is_temp(&entry.file_name().to_string_lossy()) && !self.is_excluded(&path) {
                 out.files.insert(path.to_string_lossy().into_owned(), meta.len());
             }
         }
@@ -370,7 +375,7 @@ fn build_message(items: &[Item], watchers: &[Watcher], sch: &Schedule) -> String
     };
     for (i, it) in items.iter().enumerate() {
         let when = DateTime::parse_from_rfc3339(&it.seen_at)
-            .map(|d| d.with_timezone(&sch.offset).format("%d/%m %H:%M").to_string())
+            .map(|d| d.with_timezone(&sch.offset).format("%d/%m/%Y %I:%M %p").to_string())
             .unwrap_or_default();
         let (name, loc) = locate(&it.path, watchers);
         let detail = if !it.dir {
@@ -539,7 +544,7 @@ fn detect(w: &mut Watcher, state: &mut State, now: DateTime<Utc>, notify: bool) 
         if w.candidates.get(p) == Some(&size) {
             w.candidates.remove(p);
             state.known.insert(p.clone());
-            if notify {
+            if notify && w.notify_files {
                 state.pending.push(Item {
                     path: p.clone(),
                     size,
@@ -795,6 +800,7 @@ mod tests {
             folder: folder.into(),
             recursive,
             exclude: exclude.iter().map(|s| s.to_string()).collect(),
+            files: true,
         }
     }
 
@@ -846,7 +852,7 @@ mod tests {
         assert!(m.contains("📦 105,3 MB"));
         assert!(m.contains("📄 27 archivos"));
         assert!(m.contains("📍 Sim Test"));
-        assert!(m.contains("09:00") || m.contains("🕘 18/12 09:00"));
+        assert!(m.contains("🕘 18/12/2026 09:00 AM"));
     }
 
     #[test]
@@ -1070,6 +1076,36 @@ mod tests {
         assert_eq!(r.names(), ["Otro"]);
         assert_eq!(r.st.pending[0].files, 1);
         assert_eq!(r.st.pending[0].size, 5);
+    }
+
+    #[test]
+    fn excluded_files_and_double_space_names_are_ignored() {
+        let mut r = Rig::new(true, &["Offset segun consultorios.docx", "1. PROBLEMAS CON  STL", "2-Reparar altura"]);
+        r.poll(true);
+        r.put("Offset segun consultorios.docx", 5);
+        r.put("1. PROBLEMAS CON  STL/a.stl", 5);
+        r.put("2-Reparar altura/b.stl", 5);
+        r.put("Nuevo.docx", 7);
+        r.polls(3);
+        assert_eq!(r.names(), ["Nuevo.docx"]);
+    }
+
+    #[test]
+    fn folders_only_mode_ignores_loose_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = cfg_watch(&dir.path().to_string_lossy(), true, &[]);
+        cfg.files = false;
+        let mut w = Watcher::new(&cfg);
+        let mut st = State::default();
+        detect(&mut w, &mut st, Utc::now(), true);
+        fs::write(dir.path().join("a.docx"), b"xx").unwrap();
+        fs::create_dir_all(dir.path().join("Nueva")).unwrap();
+        fs::write(dir.path().join("Nueva").join("b.txt"), b"xx").unwrap();
+        for _ in 0..3 {
+            detect(&mut w, &mut st, Utc::now(), true);
+        }
+        assert_eq!(st.pending.len(), 1);
+        assert!(st.pending[0].dir);
     }
 
     #[test]

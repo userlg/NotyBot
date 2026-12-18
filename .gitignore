@@ -2,3 +2,5 @@
 config.toml
 state.json
 graphify-out/
+
+/dist

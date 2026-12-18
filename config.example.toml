@@ -29,8 +29,10 @@ queue_outside_hours = true
 [[watch]]
 folder = '\\SERVIDOR\compartida\Entrada'
 recursive = true
-# Carpetas a ignorar dentro de esta ubicación (no distingue mayúsculas):
-#   "Temp"            -> cualquier carpeta llamada Temp
+# false = avisar solo de carpetas nuevas; los archivos sueltos no avisan.
+files = true
+# Carpetas o archivos a ignorar dentro de esta ubicación (no distingue mayúsculas):
+#   "Temp"            -> cualquier carpeta o archivo con ese nombre
 #   "Archivo\Viejo"   -> solo esa ruta, relativa a folder
 #   ruta completa     -> también vale
 exclude = ["Temp", "Backup", 'Archivo\Viejo']
