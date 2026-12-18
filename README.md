@@ -138,6 +138,20 @@ exclude = ["Temp", "Backup", 'Archivo\Viejo']
 - `poll_seconds` (en `[general]`): cada cuántos segundos se revisan las carpetas.
   En red, 30 o más.
 
+## Pantalla de arranque
+
+Al abrir `notybot.exe` en una consola aparece una pantalla retro: el logo en píxeles,
+el nombre en bloques (NOTY en crema, BOT en naranja Rust), el título de la ventana
+"NotyBot" y el log en color (hora en gris, avisos enviados en naranja, errores en
+rojo, advertencias en ámbar). Dura unos 2 segundos.
+
+- `--quiet` la omite. `notybot.vbs` lo usa, porque ahí la consola va oculta.
+- Si la variable `NO_COLOR` está definida, o la salida no es una consola, sale texto
+  plano.
+- El ícono del exe (carpeta, barra de tareas, consola clásica) es el del logo. En
+  Windows Terminal el ícono de la pestaña lo decide el perfil de la terminal, no el
+  programa: se cambia en Configuración, Perfiles, Ícono.
+
 ## Probar
 
 Tests automáticos (horario, exclusiones, detección de carpetas y archivos, formato

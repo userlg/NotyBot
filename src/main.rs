@@ -1,6 +1,7 @@
 //! NotyBot: vigila varias carpetas y avisa por Telegram de los archivos
 //! nuevos, solo dentro de un horario configurable.
 
+mod banner;
 mod screen;
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveTime, Utc, Weekday};
@@ -290,8 +291,17 @@ fn save_state(path: &Path, st: &State) {
 // ---------- utilidades ----------
 
 fn log(msg: &str) {
-    let line = format!("[{}] {msg}", Utc::now().format("%Y-%m-%d %H:%M:%S UTC"));
-    let _ = writeln!(std::io::stdout(), "{line}");
+    let stamp = Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
+    let line = format!("[{stamp}] {msg}");
+    if banner::COLOR.load(std::sync::atomic::Ordering::Relaxed) {
+        let body = match banner::log_color(msg) {
+            Some(c) => banner::paint(c, msg),
+            None => msg.to_string(),
+        };
+        let _ = writeln!(std::io::stdout(), "{} {body}", banner::paint(banner::DIM, &format!("[{stamp}]")));
+    } else {
+        let _ = writeln!(std::io::stdout(), "{line}");
+    }
     if let Some(p) = LOG_FILE.get() {
         if fs::metadata(p).map(|m| m.len() > MAX_LOG_BYTES).unwrap_or(false) {
             let old = p.with_extension("log.old");
@@ -553,6 +563,11 @@ fn detect(w: &mut Watcher, state: &mut State, now: DateTime<Utc>, notify: bool) 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     let test = args.iter().any(|a| a == "--test");
+    let quiet = args.iter().any(|a| a == "--quiet");
+    banner::init();
+    if !test && !quiet {
+        banner::show(env!("CARGO_PKG_VERSION"));
+    }
     let cfg_path = PathBuf::from(
         args.iter()
             .find(|a| !a.starts_with("--"))
