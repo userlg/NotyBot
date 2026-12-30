@@ -1080,9 +1080,9 @@ mod tests {
 
     #[test]
     fn excluded_files_and_double_space_names_are_ignored() {
-        let mut r = Rig::new(true, &["Offset segun consultorios.docx", "1. PROBLEMAS CON  STL", "2-Reparar altura"]);
+        let mut r = Rig::new(true, &["Offset precios.docx", "1. PROBLEMAS CON  STL", "2-Reparar altura"]);
         r.poll(true);
-        r.put("Offset segun consultorios.docx", 5);
+        r.put("Offset precios.docx", 5);
         r.put("1. PROBLEMAS CON  STL/a.stl", 5);
         r.put("2-Reparar altura/b.stl", 5);
         r.put("Nuevo.docx", 7);

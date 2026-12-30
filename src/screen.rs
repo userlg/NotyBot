@@ -30,6 +30,9 @@ pub fn run(api: String, token: String, chat_id: i64, roots: Vec<String>) {
         }
     };
     log("/screen activo");
+    if let Err(e) = register_menu(&api, &token) {
+        log(&format!("/screen: no se pudo registrar en el menú del bot: {e}"));
+    }
 
     let mut last_err: Option<Instant> = None;
     loop {
@@ -62,6 +65,40 @@ pub fn run(api: String, token: String, chat_id: i64, roots: Vec<String>) {
             }
         }
     }
+}
+
+/// Añade `/screen` al menú de comandos del bot (el que sale al escribir `/`),
+/// conservando los comandos que el bot ya tuviera.
+fn register_menu(api: &str, token: &str) -> Result<(), String> {
+    let base = format!("{}/bot{token}", api.trim_end_matches('/'));
+    let hide = |e: String| e.replace(token, "***");
+    let current = ureq::get(&format!("{base}/getMyCommands"))
+        .timeout(Duration::from_secs(20))
+        .call()
+        .map_err(|e| hide(e.to_string()))?
+        .into_string()
+        .map_err(|e| e.to_string())?;
+    let resp: serde_json::Value = serde_json::from_str(&current).map_err(|e| e.to_string())?;
+    let Some(list) = menu_with_screen(&resp["result"]) else { return Ok(()) };
+    ureq::post(&format!("{base}/setMyCommands"))
+        .timeout(Duration::from_secs(20))
+        .send_form(&[("commands", &list.to_string())])
+        .map_err(|e| hide(e.to_string()))?;
+    log("/screen registrado en el menú del bot");
+    Ok(())
+}
+
+/// Lista de comandos con `screen` añadido; `None` si ya estaba.
+fn menu_with_screen(existing: &serde_json::Value) -> Option<serde_json::Value> {
+    let mut cmds: Vec<serde_json::Value> = existing.as_array().cloned().unwrap_or_default();
+    if cmds.iter().any(|c| c["command"] == "screen") {
+        return None;
+    }
+    cmds.push(serde_json::json!({
+        "command": "screen",
+        "description": "Captura de las carpetas vigiladas"
+    }));
+    Some(serde_json::Value::Array(cmds))
 }
 
 fn is_screen_command(text: &str) -> bool {
@@ -324,6 +361,17 @@ mod tests {
         for no in ["", "screen", "/screens", "/scree", "hola /screen", "/ayuda"] {
             assert!(!is_screen_command(no), "{no}");
         }
+    }
+
+    #[test]
+    fn menu_keeps_existing_commands_and_adds_screen_once() {
+        let existing = serde_json::json!([{"command": "start", "description": "Inicio"}]);
+        let list = menu_with_screen(&existing).unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 2);
+        assert_eq!(list[0]["command"], "start");
+        assert_eq!(list[1]["command"], "screen");
+        assert!(menu_with_screen(&list).is_none());
+        assert_eq!(menu_with_screen(&serde_json::json!({})).unwrap().as_array().unwrap().len(), 1);
     }
 
     #[test]
