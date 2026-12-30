@@ -3,6 +3,8 @@
 
 mod banner;
 mod screen;
+#[cfg(test)]
+mod testserver;
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveTime, Utc, Weekday};
 use serde::{Deserialize, Serialize};
@@ -27,6 +29,7 @@ struct Config {
     #[serde(default)]
     screen: ScreenCfg,
     schedule: ScheduleCfg,
+    #[serde(default)]
     watch: Vec<WatchCfg>,
 }
 
@@ -114,17 +117,13 @@ struct Schedule {
 impl Schedule {
     fn parse(c: &ScheduleCfg) -> Result<Self, String> {
         let offset = parse_offset(&c.timezone_offset)?;
-        let start = NaiveTime::parse_from_str(&c.start, "%H:%M")
-            .map_err(|e| format!("schedule.start inválido: {e}"))?;
-        let end = NaiveTime::parse_from_str(&c.end, "%H:%M")
-            .map_err(|e| format!("schedule.end inválido: {e}"))?;
+        let start =
+            NaiveTime::parse_from_str(&c.start, "%H:%M").map_err(|e| format!("schedule.start inválido: {e}"))?;
+        let end = NaiveTime::parse_from_str(&c.end, "%H:%M").map_err(|e| format!("schedule.end inválido: {e}"))?;
         let days = c
             .days
             .iter()
-            .map(|d| {
-                d.parse::<Weekday>()
-                    .map_err(|_| format!("día inválido: {d} (usa mon, tue, wed...)"))
-            })
+            .map(|d| d.parse::<Weekday>().map_err(|_| format!("día inválido: {d} (usa mon, tue, wed...)")))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self { offset, start, end, days })
     }
@@ -144,8 +143,7 @@ fn parse_offset(s: &str) -> Result<FixedOffset, String> {
         _ => return Err(bad()),
     };
     let (h, m) = rest.split_once(':').ok_or_else(bad)?;
-    let secs = h.parse::<i32>().map_err(|_| bad())? * 3600
-        + m.parse::<i32>().map_err(|_| bad())? * 60;
+    let secs = h.parse::<i32>().map_err(|_| bad())? * 3600 + m.parse::<i32>().map_err(|_| bad())? * 60;
     FixedOffset::east_opt(sign * secs).ok_or_else(bad)
 }
 
@@ -177,14 +175,9 @@ impl Watcher {
 
     fn is_excluded(&self, dir: &Path) -> bool {
         let full = norm(&dir.to_string_lossy());
-        let rel = dir
-            .strip_prefix(&self.root)
-            .map(|p| norm(&p.to_string_lossy()))
-            .unwrap_or_default();
+        let rel = dir.strip_prefix(&self.root).map(|p| norm(&p.to_string_lossy())).unwrap_or_default();
         let name = dir.file_name().map(|n| norm(&n.to_string_lossy())).unwrap_or_default();
-        self.exclude
-            .iter()
-            .any(|e| *e == full || *e == rel || (!e.contains('\\') && *e == name))
+        self.exclude.iter().any(|e| *e == full || *e == rel || (!e.contains('\\') && *e == name))
     }
 
     /// Recorre todo (menos las carpetas excluidas): hace falta para contar el
@@ -238,9 +231,7 @@ fn is_temp(name: &str) -> bool {
         || n.starts_with('.')
         || n == "thumbs.db"
         || n == "desktop.ini"
-        || [".tmp", ".part", ".crdownload", ".download"]
-            .iter()
-            .any(|e| n.ends_with(e))
+        || [".tmp", ".part", ".crdownload", ".download"].iter().any(|e| n.ends_with(e))
 }
 
 // ---------- estado persistente ----------
@@ -268,10 +259,7 @@ struct State {
 }
 
 fn load_state(path: &Path) -> State {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
 fn save_state(path: &Path, st: &State) {
@@ -341,10 +329,7 @@ fn esc(s: &str) -> String {
 /// Nombre del elemento y su ubicación (carpeta vigilada + subcarpetas).
 fn locate(p: &str, watchers: &[Watcher]) -> (String, String) {
     let path = Path::new(p);
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| p.to_string());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string());
     for w in watchers {
         if let Ok(rel) = path.strip_prefix(&w.root) {
             let base = w
@@ -352,10 +337,7 @@ fn locate(p: &str, watchers: &[Watcher]) -> (String, String) {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| w.root.to_string_lossy().into_owned());
-            let parent = rel
-                .parent()
-                .map(|r| r.to_string_lossy().into_owned())
-                .filter(|r| !r.is_empty());
+            let parent = rel.parent().map(|r| r.to_string_lossy().into_owned()).filter(|r| !r.is_empty());
             let loc = match parent {
                 Some(par) => format!("{base}\\{par}"),
                 None => base,
@@ -405,13 +387,7 @@ fn build_message(items: &[Item], watchers: &[Watcher], sch: &Schedule) -> String
     s
 }
 
-fn post_message(
-    api: &str,
-    token: &str,
-    chat_id: i64,
-    text: &str,
-    parse_mode: Option<&str>,
-) -> Result<(), String> {
+fn post_message(api: &str, token: &str, chat_id: i64, text: &str, parse_mode: Option<&str>) -> Result<(), String> {
     let url = format!("{}/bot{token}/sendMessage", api.trim_end_matches('/'));
     let id = chat_id.to_string();
     let mut form = vec![("chat_id", id.as_str()), ("text", text)];
@@ -450,12 +426,7 @@ fn acquire_lock(path: &Path) -> Result<fs::File, String> {
 
 #[cfg(not(windows))]
 fn acquire_lock(path: &Path) -> Result<fs::File, String> {
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .map_err(|e| e.to_string())
+    fs::OpenOptions::new().write(true).create(true).truncate(false).open(path).map_err(|e| e.to_string())
 }
 
 /// Revisa una carpeta vigilada y deja en `state.pending` lo nuevo.
@@ -482,15 +453,11 @@ fn detect(w: &mut Watcher, state: &mut State, now: DateTime<Utc>, notify: bool) 
 
     // Carpetas nuevas de más alto nivel: una carpeta con todo su
     // contenido es UNA novedad, no una por archivo.
-    let new_dirs: BTreeSet<String> =
-        snap.dirs.iter().filter(|d| !state.known.contains(*d)).cloned().collect();
+    let new_dirs: BTreeSet<String> = snap.dirs.iter().filter(|d| !state.known.contains(*d)).cloned().collect();
     let top: Vec<String> = new_dirs
         .iter()
         .filter(|d| {
-            let parent = Path::new(d.as_str())
-                .parent()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let parent = Path::new(d.as_str()).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
             !new_dirs.contains(&parent)
         })
         .cloned()
@@ -515,10 +482,7 @@ fn detect(w: &mut Watcher, state: &mut State, now: DateTime<Utc>, notify: bool) 
         state.known.insert(d.clone());
         state.known.extend(new_dirs.range(prefix.clone()..).take_while(|s| s.starts_with(&prefix)).cloned());
         state.known.extend(
-            snap.files
-                .range(prefix.clone()..)
-                .take_while(|(p, _)| p.starts_with(&prefix))
-                .map(|(p, _)| p.clone()),
+            snap.files.range(prefix.clone()..).take_while(|(p, _)| p.starts_with(&prefix)).map(|(p, _)| p.clone()),
         );
         if notify {
             state.pending.push(Item {
@@ -545,21 +509,14 @@ fn detect(w: &mut Watcher, state: &mut State, now: DateTime<Utc>, notify: bool) 
             w.candidates.remove(p);
             state.known.insert(p.clone());
             if notify && w.notify_files {
-                state.pending.push(Item {
-                    path: p.clone(),
-                    size,
-                    seen_at: now.to_rfc3339(),
-                    dir: false,
-                    files: 0,
-                });
+                state.pending.push(Item { path: p.clone(), size, seen_at: now.to_rfc3339(), dir: false, files: 0 });
             }
             dirty = true;
         } else {
             w.candidates.insert(p.clone(), size);
         }
     }
-    w.candidates
-        .retain(|p, _| snap.files.contains_key(p) || snap.dirs.contains(p));
+    w.candidates.retain(|p, _| snap.files.contains_key(p) || snap.dirs.contains(p));
     dirty
 }
 
@@ -573,12 +530,8 @@ fn run() -> Result<(), String> {
     if !test && !quiet {
         banner::show(env!("CARGO_PKG_VERSION"));
     }
-    let cfg_path = PathBuf::from(
-        args.iter()
-            .find(|a| !a.starts_with("--"))
-            .map(String::as_str)
-            .unwrap_or("config.toml"),
-    );
+    let cfg_path =
+        PathBuf::from(args.iter().find(|a| !a.starts_with("--")).map(String::as_str).unwrap_or("config.toml"));
     let dir = cfg_path
         .parent()
         .map(Path::to_path_buf)
@@ -586,16 +539,12 @@ fn run() -> Result<(), String> {
         .unwrap_or_else(|| PathBuf::from("."));
 
     let cfg: Config = toml::from_str(
-        &fs::read_to_string(&cfg_path)
-            .map_err(|e| format!("no se pudo leer {}: {e}", cfg_path.display()))?,
+        &fs::read_to_string(&cfg_path).map_err(|e| format!("no se pudo leer {}: {e}", cfg_path.display()))?,
     )
     .map_err(|e| format!("config inválida: {e}"))?;
     let _ = LOG_FILE.set(dir.join(&cfg.general.log_file));
 
-    let token = env::var("TELEGRAM_TOKEN")
-        .ok()
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| cfg.telegram.token.clone());
+    let token = env::var("TELEGRAM_TOKEN").ok().filter(|t| !t.is_empty()).unwrap_or_else(|| cfg.telegram.token.clone());
     if token.is_empty() {
         return Err("falta el token: usa TELEGRAM_TOKEN o telegram.token".into());
     }
@@ -642,45 +591,64 @@ fn run() -> Result<(), String> {
         ));
     }
 
+    let target = Target { api, token: &token, chat_id };
     loop {
-        let now = Utc::now();
-        let open = sch.is_open(now);
-        let mut dirty = false;
-
-        for w in watchers.iter_mut() {
-            // Carpeta de red caída: no se escanea, para no tomar una lectura
-            // vacía como base ni perder candidatos.
-            if !w.root.is_dir() {
-                if !w.unreachable {
-                    log(&format!("carpeta no accesible, se reintenta: {}", w.root.display()));
-                    w.unreachable = true;
-                }
-                continue;
-            }
-            if w.unreachable {
-                log(&format!("carpeta accesible de nuevo: {}", w.root.display()));
-                w.unreachable = false;
-            }
-
-            dirty |= detect(w, &mut state, now, open || cfg.schedule.queue_outside_hours);        }
-
-        if open && !state.pending.is_empty() {
-            let msg = build_message(&state.pending, &watchers, &sch);
-            match send_html(api, &token, chat_id, &msg) {
-                Ok(()) => {
-                    log(&format!("aviso enviado ({} novedades)", state.pending.len()));
-                    state.pending.clear();
-                    dirty = true;
-                }
-                Err(e) => log(&format!("fallo al enviar, se reintenta: {e}")),
-            }
-        }
-
-        if dirty {
+        if tick(&mut watchers, &mut state, &sch, cfg.schedule.queue_outside_hours, &target, Utc::now()) {
             save_state(&state_path, &state);
         }
         thread::sleep(poll);
     }
+}
+
+/// A dónde se envían los avisos.
+struct Target<'a> {
+    api: &'a str,
+    token: &'a str,
+    chat_id: i64,
+}
+
+/// Una vuelta del vigilante: revisa las carpetas y envía lo pendiente si el
+/// horario está abierto. Devuelve si el estado cambió.
+fn tick(
+    watchers: &mut [Watcher],
+    state: &mut State,
+    sch: &Schedule,
+    queue_outside_hours: bool,
+    target: &Target,
+    now: DateTime<Utc>,
+) -> bool {
+    let open = sch.is_open(now);
+    let mut dirty = false;
+
+    for w in watchers.iter_mut() {
+        // Carpeta de red caída: no se escanea, para no tomar una lectura
+        // vacía como base ni perder candidatos.
+        if !w.root.is_dir() {
+            if !w.unreachable {
+                log(&format!("carpeta no accesible, se reintenta: {}", w.root.display()));
+                w.unreachable = true;
+            }
+            continue;
+        }
+        if w.unreachable {
+            log(&format!("carpeta accesible de nuevo: {}", w.root.display()));
+            w.unreachable = false;
+        }
+        dirty |= detect(w, state, now, open || queue_outside_hours);
+    }
+
+    if open && !state.pending.is_empty() {
+        let msg = build_message(&state.pending, watchers, sch);
+        match send_html(target.api, target.token, target.chat_id, &msg) {
+            Ok(()) => {
+                log(&format!("aviso enviado ({} novedades)", state.pending.len()));
+                state.pending.clear();
+                dirty = true;
+            }
+            Err(e) => log(&format!("fallo al enviar, se reintenta: {e}")),
+        }
+    }
+    dirty
 }
 
 fn main() {
@@ -810,7 +778,9 @@ mod tests {
         for d in ["C:\\W\\Root\\Temp", "C:\\W\\Root\\x\\y\\TEMP", "C:\\W\\Root\\Archivo\\Viejo", "D:\\Otra\\Ruta"] {
             assert!(w.is_excluded(Path::new(d)), "{d}");
         }
-        for d in ["C:\\W\\Root\\Viejo", "C:\\W\\Root\\Archivo", "C:\\W\\Root\\x\\Archivo\\Viejo", "C:\\W\\Root\\Temporal"] {
+        for d in
+            ["C:\\W\\Root\\Viejo", "C:\\W\\Root\\Archivo", "C:\\W\\Root\\x\\Archivo\\Viejo", "C:\\W\\Root\\Temporal"]
+        {
             assert!(!w.is_excluded(Path::new(d)), "{d}");
         }
     }
@@ -823,20 +793,11 @@ mod tests {
             locate("C:\\W\\Sim Test\\Casos\\Video\\a.mp4", &ws),
             ("a.mp4".to_string(), "Sim Test\\Casos\\Video".to_string())
         );
-        assert_eq!(
-            locate("C:\\W\\Sim Test\\Casos", &ws),
-            ("Casos".to_string(), "Sim Test".to_string())
-        );
+        assert_eq!(locate("C:\\W\\Sim Test\\Casos", &ws), ("Casos".to_string(), "Sim Test".to_string()));
     }
 
     fn item(path: &str, size: u64, dir: bool, files: u64) -> Item {
-        Item {
-            path: path.into(),
-            size,
-            seen_at: "2026-12-18T13:00:00+00:00".into(),
-            dir,
-            files,
-        }
+        Item { path: path.into(), size, seen_at: "2026-12-18T13:00:00+00:00".into(), dir, files }
     }
 
     fn msg(items: &[Item]) -> String {
@@ -874,9 +835,8 @@ mod tests {
 
     #[test]
     fn message_is_truncated_below_telegram_limit() {
-        let items: Vec<Item> = (0..300)
-            .map(|i| item(&format!("C:\\W\\Sim Test\\Carpeta con nombre largo {i}"), 1000, true, 5))
-            .collect();
+        let items: Vec<Item> =
+            (0..300).map(|i| item(&format!("C:\\W\\Sim Test\\Carpeta con nombre largo {i}"), 1000, true, 5)).collect();
         let m = msg(&items);
         assert!(m.chars().count() <= 4096, "{}", m.chars().count());
         assert!(m.contains("… y "));
@@ -911,7 +871,8 @@ mod tests {
 
     #[test]
     fn old_state_without_dir_fields_still_loads() {
-        let json = r#"{"known":["a"],"pending":[{"path":"C:\\x\\a.txt","size":5,"seen_at":"2026-12-18T12:11:27+00:00"}]}"#;
+        let json =
+            r#"{"known":["a"],"pending":[{"path":"C:\\x\\a.txt","size":5,"seen_at":"2026-12-18T12:11:27+00:00"}]}"#;
         let st: State = serde_json::from_str(json).unwrap();
         assert_eq!(st.pending.len(), 1);
         assert!(!st.pending[0].dir);
@@ -1106,6 +1067,89 @@ mod tests {
         }
         assert_eq!(st.pending.len(), 1);
         assert!(st.pending[0].dir);
+    }
+
+    fn ok_reply(_: &str) -> (u16, String) {
+        (200, r#"{"ok":true,"result":{}}"#.into())
+    }
+
+    fn fail_reply(_: &str) -> (u16, String) {
+        (500, r#"{"ok":false}"#.into())
+    }
+
+    fn always() -> Schedule {
+        Schedule::parse(&ScheduleCfg {
+            timezone_offset: "-04:00".into(),
+            start: "00:00".into(),
+            end: "23:59".into(),
+            days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].iter().map(|d| d.to_string()).collect(),
+            queue_outside_hours: true,
+        })
+        .unwrap()
+    }
+
+    /// Miércoles a las 12:00 UTC: dentro del horario de `always`.
+    fn noon() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 30, 12, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn tick_sends_new_folder_and_clears_the_queue() {
+        let mock = testserver::Mock::start(ok_reply);
+        let target = Target { api: &mock.url, token: "123:abc", chat_id: 7 };
+        let dir = tempfile::tempdir().unwrap();
+        let mut ws = [Watcher::new(&cfg_watch(&dir.path().to_string_lossy(), true, &[]))];
+        let mut st = State::default();
+        assert!(tick(&mut ws, &mut st, &always(), true, &target, noon()));
+        fs::create_dir(dir.path().join("Casos")).unwrap();
+        for _ in 0..3 {
+            tick(&mut ws, &mut st, &always(), true, &target, noon());
+        }
+        assert!(st.pending.is_empty());
+        let log = mock.log();
+        assert!(log.contains("POST /bot123:abc/sendMessage"), "{log}");
+        assert!(log.contains("chat_id=7") && log.contains("Casos"), "{log}");
+    }
+
+    #[test]
+    fn tick_keeps_pending_when_telegram_fails_and_hides_the_token() {
+        let mock = testserver::Mock::start(fail_reply);
+        let target = Target { api: &mock.url, token: "123:secreto", chat_id: 7 };
+        let dir = tempfile::tempdir().unwrap();
+        let mut ws = [Watcher::new(&cfg_watch(&dir.path().to_string_lossy(), true, &[]))];
+        let mut st = State::default();
+        tick(&mut ws, &mut st, &always(), true, &target, noon());
+        fs::create_dir(dir.path().join("Casos")).unwrap();
+        for _ in 0..3 {
+            tick(&mut ws, &mut st, &always(), true, &target, noon());
+        }
+        assert_eq!(st.pending.len(), 1);
+        let err = send_telegram(&mock.url, "123:secreto", 7, "x").unwrap_err();
+        assert!(!err.contains("secreto"), "{err}");
+    }
+
+    #[test]
+    fn tick_waits_for_an_unreachable_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("red");
+        let target = Target { api: "http://127.0.0.1:1", token: "t", chat_id: 1 };
+        let mut ws = [Watcher::new(&cfg_watch(&root.to_string_lossy(), true, &[]))];
+        let mut st = State::default();
+        assert!(!tick(&mut ws, &mut st, &always(), true, &target, noon()));
+        assert!(ws[0].unreachable && st.roots.is_empty());
+        fs::create_dir(&root).unwrap();
+        assert!(tick(&mut ws, &mut st, &always(), true, &target, noon()));
+        assert!(!ws[0].unreachable);
+    }
+
+    #[test]
+    fn only_one_instance_holds_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notybot.lock");
+        let first = acquire_lock(&path).unwrap();
+        assert!(acquire_lock(&path).is_err());
+        drop(first);
+        assert!(acquire_lock(&path).is_ok());
     }
 
     #[test]

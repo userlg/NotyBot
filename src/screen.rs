@@ -7,9 +7,9 @@
 //! segundos aunque el vigilante de carpetas revise cada 30.
 
 use crate::{log, norm, send_telegram};
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::collections::HashSet;
 use std::process::Command;
 use std::time::Duration;
 use std::{thread, time::Instant};
@@ -45,9 +45,7 @@ pub fn run(api: String, token: String, chat_id: i64, roots: Vec<String>) {
                         continue;
                     }
                     if is_screen_command(&u.text) {
-                        let r = catch_unwind(AssertUnwindSafe(|| {
-                            handle_screen(&api, &token, chat_id, &roots)
-                        }));
+                        let r = catch_unwind(AssertUnwindSafe(|| handle_screen(&api, &token, chat_id, &roots)));
                         if r.is_err() {
                             log("/screen: error interno al capturar");
                             let _ = send_telegram(&api, &token, chat_id, "⚠️ Error interno al capturar.");
@@ -186,9 +184,7 @@ fn open_in_explorer(root: &str, before: &HashSet<u32>) -> Option<u32> {
     Command::new("explorer.exe").arg(root).spawn().ok()?;
     for _ in 0..12 {
         thread::sleep(Duration::from_secs(1));
-        let found = explorer_windows()
-            .into_iter()
-            .find(|(h, p)| !before.contains(h) && norm(p) == norm(root));
+        let found = explorer_windows().into_iter().find(|(h, p)| !before.contains(h) && norm(p) == norm(root));
         if let Some((h, _)) = found {
             return Some(h);
         }
@@ -214,11 +210,8 @@ fn close_windows(hwnds: &[u32]) {
 fn handle_screen(api: &str, token: &str, chat_id: i64, roots: &[String]) {
     let all = explorer_windows();
     let before: HashSet<u32> = all.iter().map(|(h, _)| *h).collect();
-    let mut targets: Vec<(u32, String)> = all
-        .into_iter()
-        .filter(|(_, p)| inside_roots(p, roots))
-        .take(MAX_WINDOWS)
-        .collect();
+    let mut targets: Vec<(u32, String)> =
+        all.into_iter().filter(|(_, p)| inside_roots(p, roots)).take(MAX_WINDOWS).collect();
 
     // Carpetas vigiladas sin ventana abierta: se abren solo para la captura.
     let mut opened: Vec<u32> = Vec::new();
@@ -271,8 +264,7 @@ fn capture_and_send(api: &str, token: &str, chat_id: i64, targets: &[(u32, Strin
             .and_then(|w| w.capture_image().ok())
             .and_then(|img| {
                 let mut buf = Vec::new();
-                img.write_to(&mut Cursor::new(&mut buf), xcap::image::ImageFormat::Png)
-                    .ok()?;
+                img.write_to(&mut Cursor::new(&mut buf), xcap::image::ImageFormat::Png).ok()?;
                 Some(buf)
             });
         match png {
@@ -281,9 +273,7 @@ fn capture_and_send(api: &str, token: &str, chat_id: i64, targets: &[(u32, Strin
                 // Una foto muy grande o de proporción extrema la rechaza
                 // Telegram; en ese caso va como documento.
                 let r = send_media(api, token, chat_id, "sendPhoto", "photo", &bytes, &caption)
-                    .or_else(|_| {
-                        send_media(api, token, chat_id, "sendDocument", "document", &bytes, &caption)
-                    });
+                    .or_else(|_| send_media(api, token, chat_id, "sendDocument", "document", &bytes, &caption));
                 match r {
                     Ok(()) => sent += 1,
                     Err(e) => {
@@ -311,8 +301,7 @@ fn capture_and_send(api: &str, token: &str, chat_id: i64, targets: &[(u32, Strin
 
 fn push_field(body: &mut Vec<u8>, boundary: &str, name: &str, value: &str) {
     body.extend_from_slice(
-        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
-            .as_bytes(),
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes(),
     );
 }
 
@@ -377,16 +366,55 @@ mod tests {
     #[test]
     fn only_watched_folders_and_their_children_match() {
         let roots = vec!["C:\\W\\Sim Test".to_string(), "\\\\SERVER\\Share\\Entrada".to_string()];
-        for p in [
-            "C:\\W\\Sim Test",
-            "C:\\W\\Sim Test\\Casos",
-            "c:/w/sim test/x",
-            "\\\\SERVER\\Share\\Entrada\\2026",
-        ] {
+        for p in ["C:\\W\\Sim Test", "C:\\W\\Sim Test\\Casos", "c:/w/sim test/x", "\\\\SERVER\\Share\\Entrada\\2026"] {
             assert!(inside_roots(p, &roots), "{p}");
         }
         for p in ["C:\\W\\Sim Test2", "C:\\W", "C:\\Otra", "\\\\SERVER\\Share", ""] {
             assert!(!inside_roots(p, &roots), "{p}");
         }
+    }
+
+    fn telegram(request: &str) -> (u16, String) {
+        let body = if request.contains("getUpdates") {
+            r#"{"result":[{"update_id":5,"message":{"chat":{"id":9},"text":"/screen"}},{"update_id":6}]}"#
+        } else if request.contains("getMyCommands") {
+            r#"{"result":[{"command":"start","description":"Inicio"}]}"#
+        } else {
+            r#"{"ok":true}"#
+        };
+        (200, body.to_string())
+    }
+
+    #[test]
+    fn reads_updates_from_telegram() {
+        let mock = crate::testserver::Mock::start(telegram);
+        let u = fetch_updates(&mock.url, "1:a", 3, 0).unwrap();
+        assert_eq!(u.len(), 2);
+        assert_eq!((u[0].id, u[0].chat_id, u[0].text.as_str()), (5, 9, "/screen"));
+        assert_eq!((u[1].id, u[1].chat_id), (6, 0));
+        assert!(mock.log().contains("offset=3"));
+    }
+
+    #[test]
+    fn registers_the_command_without_removing_others() {
+        let mock = crate::testserver::Mock::start(telegram);
+        register_menu(&mock.url, "1:a").unwrap();
+        let log = mock.log();
+        assert!(log.contains("setMyCommands"), "{log}");
+        assert!(log.contains("start") && log.contains("screen"), "{log}");
+    }
+
+    #[test]
+    fn uploads_a_capture_as_multipart() {
+        let mock = crate::testserver::Mock::start(telegram);
+        send_media(&mock.url, "1:a", 9, "sendPhoto", "photo", b"PNGDATA", "carpeta").unwrap();
+        let log = mock.log();
+        assert!(log.contains("sendPhoto") && log.contains("PNGDATA") && log.contains("carpeta"), "{log}");
+    }
+
+    #[test]
+    fn network_errors_never_show_the_token() {
+        let err = fetch_updates("http://127.0.0.1:1", "1:secreto", 0, 0).err().unwrap();
+        assert!(!err.contains("secreto"), "{err}");
     }
 }

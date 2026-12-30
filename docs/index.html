@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotyBot: Folder Watcher with Telegram Notifications for Windows</title>
+<meta name="description" content="Free, open-source Windows folder watcher that sends a Telegram notification when new folders or files appear in local or network (UNC) paths.">
+<link rel="canonical" href="https://userlg.github.io/NotyBot/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://userlg.github.io/NotyBot/">
+<meta property="og:title" content="NotyBot: Folder Watcher with Telegram Notifications">
+<meta property="og:description" content="Windows folder watcher for local and network paths. One .exe, written in Rust.">
+<meta property="og:image" content="https://userlg.github.io/NotyBot/poster.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"NotyBot","operatingSystem":"Windows","applicationCategory":"UtilitiesApplication","license":"https://opensource.org/license/mit","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://userlg.github.io/NotyBot/"}</script>
+<style>
+:root{--bg:#1E1B18;--panel:#2A2622;--text:#F5EFE6;--dim:#B5ACA2;--accent:#F74C00;--font:system-ui,"Segoe UI",sans-serif;--mono:Consolas,ui-monospace,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;overflow-x:clip}
+body{background:var(--bg);color:var(--text);font:17px/1.6 var(--font)}
+main,header,footer{max-width:860px;margin:0 auto;padding:0 20px}
+header{padding-top:56px}
+h1{font-size:clamp(30px,6vw,46px);line-height:1.15;margin:0 0 12px;text-wrap:balance}
+h2{margin:48px 0 12px;font-size:24px}
+p,li{max-width:65ch}
+a{color:var(--text);text-decoration-color:var(--accent);text-underline-offset:3px}
+a:focus-visible,video:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}
+.button{display:inline-block;padding:11px 20px;border-radius:8px;border:2px solid var(--accent);text-decoration:none;font-weight:600}
+.button.main{background:var(--accent);color:var(--bg)}
+video{width:100%;height:auto;border-radius:12px;background:var(--panel)}
+pre{background:var(--panel);padding:16px;border-radius:8px;overflow-x:auto;font:14px/1.5 var(--mono)}
+code{font-family:var(--mono)}
+.note{color:var(--dim)}
+footer{padding-block:48px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Get a Telegram message when a new folder appears</h1>
+  <p>NotyBot is a folder watcher for Windows. It checks local and network (UNC) paths and notifies you during the hours you choose.</p>
+  <div class="actions">
+    <a class="button main" href="https://github.com/userlg/NotyBot/releases/latest">Download for Windows</a>
+    <a class="button" href="https://github.com/userlg/NotyBot">Source on GitHub</a>
+  </div>
+</header>
+<main>
+  <video src="demo.mp4" poster="poster.png" controls muted playsinline preload="metadata" aria-label="Demo: a new folder is added and a Telegram message arrives"></video>
+  <p class="note">Illustration with sample data and real program output. The bot's messages are in Spanish.</p>
+  <h2>What it does</h2>
+  <ul>
+    <li>Sends one message per new folder, with its size and file count.</li>
+    <li>Waits for copies to finish before notifying.</li>
+    <li>Excludes folders or files, or watches folders only.</li>
+    <li>Queues news outside your schedule.</li>
+    <li>Replies to <code>/screen</code> with screenshots of the watched folders.</li>
+    <li>Runs hidden at logon through Windows Task Scheduler.</li>
+  </ul>
+  <h2>Set it up</h2>
+  <p>Create a bot with <a href="https://t.me/BotFather">@BotFather</a>, extract the release zip, copy <code>config.example.toml</code> to <code>config.toml</code>, fill in your token, chat id and folders, then run:</p>
+<pre><code>.\notybot.exe --test
+powershell -ExecutionPolicy Bypass -File .\instalar_tarea.ps1
+Start-ScheduledTask NotyBot</code></pre>
+  <p>The full guide is in the <a href="https://github.com/userlg/NotyBot#quick-start">README</a>, also available <a href="https://github.com/userlg/NotyBot/blob/main/README.es.md" hreflang="es">en español</a>.</p>
+  <h2>Before you install</h2>
+  <p>The <code>.exe</code> is not code-signed, so Windows SmartScreen may warn about it. <code>/screen</code> captures the whole Explorer window, including its side panel; you can turn it off in the configuration.</p>
+</main>
+<footer>MIT license</footer>
+</body>
+</html>
