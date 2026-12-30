@@ -1,6 +1,6 @@
 [package]
 name = "notybot"
-version = "0.1.0"
+version = "0.1.1"
 description = "Windows folder watcher that sends Telegram notifications for new folders and files"
 license = "MIT"
 repository = "https://github.com/userlg/NotyBot"
