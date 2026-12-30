@@ -15,7 +15,7 @@ log_file = "notybot.log"
 enabled = true
 
 [schedule]
-# Venezuela: UTC-4 fijo, sin horario de verano.
+# Desfase fijo respecto a UTC, sin horario de verano.
 timezone_offset = "-04:00"
 start = "09:00"
 end = "18:00"

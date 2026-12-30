@@ -668,7 +668,7 @@ mod tests {
 
     // ---------- horario ----------
 
-    fn venezuela() -> Schedule {
+    fn office_hours() -> Schedule {
         Schedule::parse(&ScheduleCfg {
             timezone_offset: "-04:00".into(),
             start: "09:00".into(),
@@ -684,9 +684,9 @@ mod tests {
     }
 
     #[test]
-    fn schedule_boundaries_in_venezuela_time() {
-        let s = venezuela();
-        // jueves 17/12/2026: 09:00 en Venezuela = 13:00 UTC
+    fn schedule_boundaries_in_configured_offset() {
+        let s = office_hours();
+        // jueves 17/12/2026: 09:00 en UTC-4 = 13:00 UTC
         assert!(!s.is_open(utc(2026, 12, 17, 12, 59, 59)));
         assert!(s.is_open(utc(2026, 12, 17, 13, 0, 0)));
         assert!(s.is_open(utc(2026, 12, 17, 21, 59, 59)));
@@ -695,19 +695,19 @@ mod tests {
 
     #[test]
     fn schedule_closed_on_weekend() {
-        let s = venezuela();
+        let s = office_hours();
         assert!(!s.is_open(utc(2026, 12, 19, 15, 0, 0))); // sábado
         assert!(!s.is_open(utc(2026, 12, 20, 15, 0, 0))); // domingo
     }
 
     #[test]
-    fn schedule_day_is_the_venezuelan_day() {
-        let s = venezuela();
-        // viernes 18/12 02:00 UTC = jueves 17/12 22:00 en Venezuela: cerrado por hora
+    fn schedule_day_is_the_local_day() {
+        let s = office_hours();
+        // viernes 18/12 02:00 UTC = jueves 17/12 22:00 en UTC-4: cerrado por hora
         assert!(!s.is_open(utc(2026, 12, 18, 2, 0, 0)));
-        // sábado 19/12 01:00 UTC = viernes 18/12 21:00 en Venezuela: cerrado por hora
+        // sábado 19/12 01:00 UTC = viernes 18/12 21:00 en UTC-4: cerrado por hora
         assert!(!s.is_open(utc(2026, 12, 19, 1, 0, 0)));
-        // sábado 19/12 14:00 UTC = sábado 10:00 en Venezuela: cerrado por día
+        // sábado 19/12 14:00 UTC = sábado 10:00 en UTC-4: cerrado por día
         assert!(!s.is_open(utc(2026, 12, 19, 14, 0, 0)));
     }
 
@@ -802,7 +802,7 @@ mod tests {
 
     fn msg(items: &[Item]) -> String {
         let ws = [Watcher::new(&cfg_watch("C:\\W\\Sim Test", true, &[]))];
-        build_message(items, &ws, &venezuela())
+        build_message(items, &ws, &office_hours())
     }
 
     #[test]
@@ -1041,11 +1041,11 @@ mod tests {
 
     #[test]
     fn excluded_files_and_double_space_names_are_ignored() {
-        let mut r = Rig::new(true, &["Offset precios.docx", "1. PROBLEMAS CON  STL", "2-Reparar altura"]);
+        let mut r = Rig::new(true, &["Offset precios.docx", "Carpeta  vieja", "Borradores"]);
         r.poll(true);
         r.put("Offset precios.docx", 5);
-        r.put("1. PROBLEMAS CON  STL/a.stl", 5);
-        r.put("2-Reparar altura/b.stl", 5);
+        r.put("Carpeta  vieja/a.stl", 5);
+        r.put("Borradores/b.stl", 5);
         r.put("Nuevo.docx", 7);
         r.polls(3);
         assert_eq!(r.names(), ["Nuevo.docx"]);

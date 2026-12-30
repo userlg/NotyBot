@@ -23,7 +23,7 @@ Es un único `notybot.exe` (Rust, sin instalar nada en la PC de producción).
   agregado a una carpeta que ya existía) se avisa con su nombre y peso.
 - Antes de avisar espera a que el tamaño deje de cambiar entre dos revisiones, para
   no avisar a mitad de una copia.
-- Horario por zona horaria fija (por defecto Venezuela, UTC-4, lunes a viernes de
+- Horario por zona horaria fija (desfase UTC configurable; en el ejemplo, UTC-4, lunes a viernes de
   9:00 a 18:00). El script vigila siempre. Lo que llega fuera de horario queda en
   cola y se avisa al abrir la ventana (`queue_outside_hours = true`) o se ignora
   (`false`).
@@ -68,7 +68,7 @@ Limitaciones de `/screen`:
 Requisitos: Rust estable (`rustup`) en la PC donde compilas.
 
 ```powershell
-cd D:\Projects\RUST\NotyBot
+cd NotyBot
 cargo build --release
 ```
 
@@ -118,7 +118,7 @@ línea. Lo esencial:
 
 ```toml
 [schedule]
-timezone_offset = "-04:00"          # Venezuela, sin horario de verano
+timezone_offset = "-04:00"          # desfase fijo, sin horario de verano
 start = "09:00"
 end = "18:00"
 days = ["mon", "tue", "wed", "thu", "fri"]
